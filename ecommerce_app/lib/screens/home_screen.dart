@@ -1,12 +1,15 @@
-import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:ecommerce_app/screens/admin_panel_screen.dart';
-import 'package:ecommerce_app/widgets/product_card.dart';
-import 'package:ecommerce_app/screens/product_detail_screen.dart';
-import 'package:ecommerce_app/providers/cart_provider.dart';
 import 'package:ecommerce_app/screens/cart_screen.dart';
+import 'package:ecommerce_app/screens/chat_screen.dart';
 import 'package:ecommerce_app/screens/order_history_screen.dart';
+import 'package:ecommerce_app/screens/product_detail_screen.dart';
+import 'package:ecommerce_app/screens/profile_screen.dart';
+import 'package:ecommerce_app/widgets/product_card.dart';
+import 'package:ecommerce_app/widgets/notification_icon.dart';
+import 'package:ecommerce_app/providers/cart_provider.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -19,6 +22,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   String _userRole = 'user';
   final User? _currentUser = FirebaseAuth.instance.currentUser;
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   @override
   void initState() {
@@ -30,7 +34,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_currentUser == null) return;
 
     try {
-      final doc = await FirebaseFirestore.instance
+      final doc = await _firestore
           .collection('users')
           .doc(_currentUser!.uid)
           .get();
@@ -45,72 +49,78 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Future<void> _signOut() async {
-    try {
-      await FirebaseAuth.instance.signOut();
-    } catch (e) {
-      debugPrint('Error signing out: $e');
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          _currentUser != null ? 'Welcome, ${_currentUser!.email}' : 'Home',
+        title: Image.asset(
+          'assets/images/app_logo.png',
+          height: 40,
         ),
         actions: [
+          // Cart Button with Badge
           Consumer<CartProvider>(
             builder: (context, cart, child) {
               return Badge(
-                label: Text(cart.itemCount.toString()),
+                label: Text(
+                  cart.itemCount.toString(),
+                  style: const TextStyle(fontSize: 10, color: Colors.white),
+                ),
                 isLabelVisible: cart.itemCount > 0,
                 child: IconButton(
                   icon: const Icon(Icons.shopping_cart),
                   onPressed: () {
                     Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (context) => const CartScreen(),
-                      ),
+                      MaterialPageRoute(builder: (_) => const CartScreen()),
                     );
                   },
                 ),
               );
             },
           ),
+
+          // Notification Icon
+          const NotificationIcon(),
+
+          // Order History Button
           IconButton(
             icon: const Icon(Icons.receipt_long),
             tooltip: 'My Orders',
             onPressed: () {
               Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (context) => const OrderHistoryScreen(),
-                ),
+                MaterialPageRoute(builder: (_) => const OrderHistoryScreen()),
               );
             },
           ),
+
+          // Admin Panel Button (only for admins)
           if (_userRole == 'admin')
             IconButton(
               icon: const Icon(Icons.admin_panel_settings),
               tooltip: 'Admin Panel',
               onPressed: () {
                 Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (context) => const AdminPanelScreen(),
-                  ),
+                  MaterialPageRoute(builder: (_) => const AdminPanelScreen()),
                 );
               },
             ),
+
+          // Profile Button
           IconButton(
-            icon: const Icon(Icons.logout),
-            tooltip: 'Logout',
-            onPressed: _signOut,
+            icon: const Icon(Icons.person_outline),
+            tooltip: 'Profile',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const ProfileScreen()),
+              );
+            },
           ),
         ],
       ),
+
+      // Products Grid
       body: StreamBuilder<QuerySnapshot>(
-        stream: FirebaseFirestore.instance
+        stream: _firestore
             .collection('products')
             .orderBy('createdAt', descending: true)
             .snapshots(),
@@ -145,7 +155,8 @@ class _HomeScreenState extends State<HomeScreen> {
             itemCount: products.length,
             itemBuilder: (context, index) {
               final productDoc = products[index];
-              final productData = productDoc.data() as Map<String, dynamic>;
+              final productData =
+                  productDoc.data() as Map<String, dynamic>? ?? {};
 
               return ProductCard(
                 productName: productData['name'] ?? 'Unnamed Product',
@@ -154,7 +165,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 onTap: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(
-                      builder: (context) => ProductDetailScreen(
+                      builder: (_) => ProductDetailScreen(
                         productData: productData,
                         productId: productDoc.id,
                       ),
@@ -166,6 +177,45 @@ class _HomeScreenState extends State<HomeScreen> {
           );
         },
       ),
+
+      // Contact Admin FAB (only for regular users)
+      floatingActionButton: _userRole == 'user' && _currentUser != null
+          ? StreamBuilder<DocumentSnapshot>(
+              stream: _firestore
+                  .collection('chats')
+                  .doc(_currentUser!.uid)
+                  .snapshots(),
+              builder: (context, snapshot) {
+                int unreadCount = 0;
+
+                if (snapshot.hasData && snapshot.data!.exists) {
+                  final data = snapshot.data!.data();
+                  if (data != null) {
+                    unreadCount =
+                        (data as Map<String, dynamic>)['unreadByUserCount'] ?? 0;
+                  }
+                }
+
+                return Badge(
+                  label: Text('$unreadCount'),
+                  isLabelVisible: unreadCount > 0,
+                  child: FloatingActionButton.extended(
+                    icon: const Icon(Icons.support_agent),
+                    label: const Text('Contact Admin'),
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => ChatScreen(
+                            chatRoomId: _currentUser!.uid,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
+            )
+          : null,
     );
   }
 }

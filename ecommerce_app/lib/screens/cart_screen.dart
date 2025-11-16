@@ -1,5 +1,5 @@
 import 'package:ecommerce_app/providers/cart_provider.dart';
-import 'package:ecommerce_app/screens/order_success_screen.dart';
+import 'package:ecommerce_app/screens/payment_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -11,44 +11,37 @@ class CartScreen extends StatefulWidget {
 }
 
 class _CartScreenState extends State<CartScreen> {
-  bool _isLoading = false;
-
   @override
   Widget build(BuildContext context) {
     final cart = Provider.of<CartProvider>(context);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Your Cart'),
-      ),
+      appBar: AppBar(title: const Text('Your Cart')),
       body: Column(
         children: [
+          // ===========================
+          // CART ITEMS LIST
+          // ===========================
           Expanded(
             child: cart.items.isEmpty
-                ? const Center(
-                    child: Text('Your cart is empty.'),
-                  )
+                ? const Center(child: Text('Your cart is empty.'))
                 : ListView.builder(
                     itemCount: cart.items.length,
                     itemBuilder: (context, index) {
-                      final cartItem = cart.items[index];
+                      final item = cart.items[index];
                       return ListTile(
-                        leading: CircleAvatar(
-                          child: Text(cartItem.name[0]),
-                        ),
-                        title: Text(cartItem.name),
-                        subtitle: Text('Qty: ${cartItem.quantity}'),
+                        leading: CircleAvatar(child: Text(item.name[0])),
+                        title: Text(item.name),
+                        subtitle: Text('Qty: ${item.quantity}'),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              '₱${(cartItem.price * cartItem.quantity).toStringAsFixed(2)}',
+                              '₱${(item.price * item.quantity).toStringAsFixed(2)}',
                             ),
                             IconButton(
                               icon: const Icon(Icons.delete, color: Colors.red),
-                              onPressed: () {
-                                cart.removeItem(cartItem.id);
-                              },
+                              onPressed: () => cart.removeItem(item.id),
                             ),
                           ],
                         ),
@@ -56,72 +49,77 @@ class _CartScreenState extends State<CartScreen> {
                     },
                   ),
           ),
+
+          // ===========================
+          // PRICE SUMMARY CARD
+          // ===========================
           Card(
             margin: const EdgeInsets.all(16),
             child: Padding(
               padding: const EdgeInsets.all(16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              child: Column(
                 children: [
-                  const Text(
-                    'Total:',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  Text(
-                    '₱${cart.totalPrice.toStringAsFixed(2)}',
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+                  _buildSummaryRow('Subtotal:', cart.subtotal),
+                  const SizedBox(height: 8),
+                  _buildSummaryRow('VAT (12%):', cart.vat),
+                  const Divider(height: 20, thickness: 1),
+                  _buildSummaryRow('Total:', cart.totalPriceWithVat, isTotal: true),
                 ],
               ),
             ),
           ),
+
+          // ===========================
+          // PROCEED TO PAYMENT BUTTON
+          // ===========================
           Padding(
             padding: const EdgeInsets.all(16.0),
             child: ElevatedButton(
               style: ElevatedButton.styleFrom(
                 minimumSize: const Size.fromHeight(50),
               ),
-              onPressed: (_isLoading || cart.items.isEmpty) ? null : () async {
-                setState(() {
-                  _isLoading = true;
-                });
-
-                try {
-                  final cartProvider = Provider.of<CartProvider>(context, listen: false);
-                  await cartProvider.placeOrder();
-                  await cartProvider.clearCart();
-
-                  Navigator.of(context).pushAndRemoveUntil(
-                    MaterialPageRoute(builder: (context) => const OrderSuccessScreen()),
-                    (route) => false,
-                  );
-                } catch (e) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Failed to place order: $e')),
-                  );
-                } finally {
-                  if (mounted) {
-                    setState(() {
-                      _isLoading = false;
-                    });
-                  }
-                }
-              },
-              child: _isLoading
-                  ? const CircularProgressIndicator(
-                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                    )
-                  : const Text('Place Order'),
+              onPressed: cart.items.isEmpty
+                  ? null
+                  : () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => PaymentScreen(
+                            totalAmount: cart.totalPriceWithVat,
+                          ),
+                        ),
+                      );
+                    },
+              child: const Text('Proceed to Payment'),
             ),
           ),
         ],
       ),
+    );
+  }
+
+  // ===========================
+  // SUMMARY ROW HELPER
+  // ===========================
+  Widget _buildSummaryRow(String label, double amount, {bool isTotal = false}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: isTotal ? 20 : 16,
+            fontWeight: isTotal ? FontWeight.bold : FontWeight.normal,
+          ),
+        ),
+        Text(
+          '₱${amount.toStringAsFixed(2)}',
+          style: TextStyle(
+            fontSize: isTotal ? 20 : 16,
+            fontWeight: isTotal ? FontWeight.bold : FontWeight.normal,
+            color: isTotal ? Colors.deepPurple : Colors.black,
+          ),
+        ),
+      ],
     );
   }
 }
